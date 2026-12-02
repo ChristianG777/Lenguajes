@@ -5,7 +5,7 @@ using UnityEngine.SceneManagement;
 /// <summary>
 /// Enemigo lento que patrulla de un lado a otro y da saltitos de vez en cuando.
 /// - Si el jugador cae encima, el enemigo se aplasta y el jugador rebota.
-/// - Si el jugador lo toca de lado, se reinicia la escena.
+/// - Si el jugador lo toca de lado, le quita vidas (PlayerLife). Sin PlayerLife reinicia la escena.
 /// El Animator del prefab usa el parámetro bool "isJumping" (estados Walk y Jump).
 /// </summary>
 [RequireComponent(typeof(Rigidbody2D), typeof(Collider2D))]
@@ -26,7 +26,7 @@ public class Enemy : MonoBehaviour
 
     [Header("Al tocar al jugador")]
     [SerializeField] private float bounceOnStomp = 6f;
-    [SerializeField] private bool restartSceneOnHit = true;
+    [SerializeField, Min(1)] private int damageToPlayer = 1;
 
     private static readonly int IsJumping = Animator.StringToHash("isJumping");
 
@@ -142,25 +142,45 @@ public class Enemy : MonoBehaviour
         if (dead) return;
         if (collision.collider.GetComponentInParent<Playercontroller>() == null) return;
 
-        Collider2D playerCollider = collision.collider;
-        Rigidbody2D playerBody = playerCollider.attachedRigidbody;
-
-        float playerFeet = playerCollider.bounds.min.y;
-        float enemyTop = body.bounds.max.y;
-        bool fromAbove = playerFeet >= enemyTop - 0.35f;
-        bool notRising = playerBody == null || playerBody.linearVelocity.y <= 0.5f;
-
-        if (fromAbove && notRising)
+        if (IsStomp(collision.collider))
         {
+            Rigidbody2D playerBody = collision.collider.attachedRigidbody;
             if (playerBody != null)
                 playerBody.linearVelocity = new Vector2(playerBody.linearVelocity.x, bounceOnStomp);
             dead = true;
             StartCoroutine(Squash());
         }
-        else if (restartSceneOnHit)
+        else
         {
-            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+            HurtPlayer(collision.collider);
         }
+    }
+
+    // Si el jugador se queda pegado al enemigo, vuelve a recibir daño cuando termina su invulnerabilidad.
+    private void OnCollisionStay2D(Collision2D collision)
+    {
+        if (dead) return;
+        if (collision.collider.GetComponentInParent<Playercontroller>() == null) return;
+        if (!IsStomp(collision.collider)) HurtPlayer(collision.collider);
+    }
+
+    private bool IsStomp(Collider2D playerCollider)
+    {
+        Rigidbody2D playerBody = playerCollider.attachedRigidbody;
+        float playerFeet = playerCollider.bounds.min.y;
+        float enemyTop = body.bounds.max.y;
+        bool fromAbove = playerFeet >= enemyTop - 0.35f;
+        bool notRising = playerBody == null || playerBody.linearVelocity.y <= 0.5f;
+        return fromAbove && notRising;
+    }
+
+    private void HurtPlayer(Collider2D playerCollider)
+    {
+        PlayerLife life = playerCollider.GetComponentInParent<PlayerLife>();
+        if (life != null)
+            life.TakeDamage(damageToPlayer);
+        else
+            SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
     private IEnumerator Squash()
